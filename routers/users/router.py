@@ -3,6 +3,8 @@ from lib.db_functions.users import (
     create_user_session,
     delete_user_sessions,
     fetch_user,
+    fetch_users,
+    delete_user,
     edit_user,
     delete_session
 )
@@ -97,6 +99,55 @@ async def create_user(request: Request, user: CreateUser):
     return generate_response(message="User Creation Failed", code=500)
 
 
+@router.get("/list")
+@login_required()
+async def list_users(request: Request):
+    if request.state.user.access != 0:
+        return generate_response(
+            message="Only superusers can manage users", code=401
+        )
+
+    users = fetch_users()
+    return generate_response(
+        message="Fetched users",
+        data={
+            "users": [
+                {
+                    "id": user.id,
+                    "displayName": user.displayName,
+                    "email": user.email,
+                    "access": user.access,
+                    "initialized": user.initialized,
+                }
+                for user in users
+            ]
+        },
+        code=200,
+    )
+
+
+@router.delete("/{user_id}")
+@login_required()
+async def remove_user(request: Request, user_id: int):
+    if request.state.user.access != 0:
+        return generate_response(
+            message="Only superusers can manage users", code=401
+        )
+
+    if request.state.user.id == user_id:
+        return generate_response(
+            message="You cannot delete your own account", code=403
+        )
+
+    if not fetch_user(id=user_id):
+        return generate_response(message="User not found", code=404)
+
+    if delete_user(user_id):
+        return generate_response(message="User deleted", code=200)
+
+    return generate_response(message="Unable to delete user", code=500)
+
+
 @router.post("/user-status")
 async def user_status(request: Request, user: UserStatus):
     db_user = fetch_user(email=user.email)
@@ -150,6 +201,7 @@ async def user_details(request: Request):
     return generate_response(
         message="Fetched data",
         data={        
+            "id": user.id,
             "image": (
                 image_to_base64(os.path.join(IMAGES_DIR, user.profile_picture))
                 if user.profile_picture

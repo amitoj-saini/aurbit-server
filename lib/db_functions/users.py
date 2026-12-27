@@ -1,4 +1,4 @@
-from lib.db import User, Session, RateLimit, session_scope
+from lib.db import User, Session, Locations, RateLimit, session_scope
 from datetime import datetime, timedelta
 from lib.logger import logger
 
@@ -64,6 +64,22 @@ def edit_user(user_id, **kwargs):
                         setattr(user, key, val)
                 session.commit()
             return user
+    except Exception as e:
+        print(e)
+        logger.error(e)
+    return False
+
+def delete_user(user_id):
+    try:
+        with session_scope() as session:
+            user = session.query(User).filter_by(id=user_id).one_or_none()
+            if not user:
+                return False
+
+            session.query(Session).filter_by(user_id=user_id).delete()
+            session.query(Locations).filter_by(user_id=user_id).delete()
+            session.delete(user)
+            return True
     except Exception as e:
         print(e)
         logger.error(e)
