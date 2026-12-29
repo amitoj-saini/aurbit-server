@@ -145,7 +145,7 @@ def fetch_last_location(user_id: int):
             select(Locations)
             .where(Locations.user_id == user_id)
             .order_by(
-                Locations.timestamp.desc(),
+                Locations.last_timestamp.desc(),
                 Locations.id.desc()
             )
             .limit(1)

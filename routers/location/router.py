@@ -106,11 +106,22 @@ async def update_location(request: Request, location: Location):
 async def fetch_history(request: Request, params: HistoryQuery = Query()):
     try:
         now = datetime.now(timezone.utc)
-        
+        history_window = timedelta(hours=24)
+        using_default_range = not params.from_time and not params.to_time
+
         if not params.from_time:
-            params.from_time = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+            params.from_time = now - history_window
         if not params.to_time:
             params.to_time = now
+
+        records = fetch_location_history(params.user_id, params.from_time, params.to_time)
+
+        if using_default_range and not records:
+            last_location = fetch_last_location(params.user_id)
+            if last_location:
+                params.to_time = last_location.last_timestamp
+                params.from_time = params.to_time - history_window
+                records = fetch_location_history(params.user_id, params.from_time, params.to_time)
         
         data = {
             "records": [
@@ -119,7 +130,7 @@ async def fetch_history(request: Request, params: HistoryQuery = Query()):
                     "timestamp": record.timestamp.isoformat(),
                     "last_timestamp": record.last_timestamp.isoformat()
                 } 
-                for record in fetch_location_history(params.user_id, params.from_time, params.to_time)
+                for record in records
             ]
         }
             
