@@ -19,11 +19,11 @@ class Location(BaseModel):
     longitude: float
     latitude: float
     speed: float | None = None
-    street: str
-    street_number: str
-    city: str
-    region: str
-    country: str
+    street: str | None
+    street_number: str | None
+    city: str | None
+    region: str | None
+    country: str | None
     
 class HistoryQuery(BaseModel):
     user_id: int

@@ -67,12 +67,17 @@ def add_location(user_id, latitude, longitude, speed, street, street_number, cit
                 last_location = session.merge(last_location)
                 last_location.street = street
                 last_location.street_number = street_number
+                last_location.speed = speed
                 last_location.recorded += 1
                 session.commit()
                 return last_location
     
-        if not speed:
-            time_diff = (datetime.now(timezone.utc) - last_location.timestamp).total_seconds()
+        if speed is None:
+            previous_timestamp = last_location.timestamp
+            if previous_timestamp.tzinfo is None:
+                previous_timestamp = previous_timestamp.replace(tzinfo=timezone.utc)
+
+            time_diff = (datetime.now(timezone.utc) - previous_timestamp).total_seconds()
             speed = calculate_speed(
                 last_location.latitude, last_location.longitude,
                 latitude, longitude, time_diff
@@ -162,7 +167,7 @@ def fetch_location_history(user_id, from_datetime, to_datetime):
                 Locations.last_timestamp >= from_datetime.replace(tzinfo=None),
                 Locations.last_timestamp <= to_datetime.replace(tzinfo=None),
             )
-            .order_by(Locations.last_timestamp.asc())
+            .order_by(Locations.last_timestamp.desc())
         ).all()
         
         return locations
