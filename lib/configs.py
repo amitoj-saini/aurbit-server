@@ -12,14 +12,16 @@ DEFAULT_CONFIG = {
     "HOST": "127.0.0.1",
     "PORT": 2872, # ( spells out the word aura on a keypad )
     "PWD": ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(32)),
-    "COMBINE_THRESHOLD": 10 # meters for combining recorded locations
+    "LOCATION_COMBINE_DISTANCE_METERS": 10,
+    "TRIP_MAX_IDLE_MINUTES": 10,
 }
 
 class Config(BaseModel):
     HOST: str
     PORT: int
     PWD: str
-    COMBINE_THRESHOLD: int
+    LOCATION_COMBINE_DISTANCE_METERS: int
+    TRIP_MAX_IDLE_MINUTES: int
 
 def verify_config(data, data_type=dict, required=[]):
     if type(data) != data_type: return False
@@ -39,6 +41,13 @@ def fetch_server_config():
         # json syntax error
         logger.error(f"Unable to fetch required fields from config: {config_path} {traceback.format_exc()}")
 
+    migrated_config = False
+    if "COMBINE_THRESHOLD" in config:
+        if "LOCATION_COMBINE_DISTANCE_METERS" not in config:
+            config["LOCATION_COMBINE_DISTANCE_METERS"] = config["COMBINE_THRESHOLD"]
+        del config["COMBINE_THRESHOLD"]
+        migrated_config = True
+
     try:
         # verifacation
         Config(**config)
@@ -48,6 +57,11 @@ def fetch_server_config():
         
         logger.info(f'Added default field {err["loc"][0]} to config')
 
+        file = open(config_path, "w")
+        file.write(json.dumps(config, indent=4))
+        file.close()
+
+    if migrated_config:
         file = open(config_path, "w")
         file.write(json.dumps(config, indent=4))
         file.close()

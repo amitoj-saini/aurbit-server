@@ -1,7 +1,8 @@
-from lib.db import User, Locations, session_scope
+from lib.db import User, Locations, Trips, session_scope
 from lib.db_functions.users import fetch_user
 from sqlalchemy import select, func, and_
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 from lib import configs
 from math import *
 import math
@@ -57,18 +58,46 @@ def fetch_last_location(user_id):
     return None
 
 
+def resolve_location_trip_id(session, user_id, last_location, speed):
+    if speed is None:
+        return last_location.trip_id if last_location else None
+
+    if last_location and last_location.trip_id:
+        previous_timestamp = last_location.last_timestamp
+        if previous_timestamp.tzinfo is None:
+            previous_timestamp = previous_timestamp.replace(tzinfo=timezone.utc)
+
+        time_since_previous = datetime.now(timezone.utc) - previous_timestamp
+        if time_since_previous <= timedelta(minutes=CONFIG["TRIP_MAX_IDLE_MINUTES"]):
+            return last_location.trip_id
+
+    trip = Trips(
+        user_id=user_id,
+        trip_id=str(uuid4()),
+    )
+    session.add(trip)
+    session.flush()
+    return trip.trip_id
+
+
 def add_location(user_id, latitude, longitude, speed, street, street_number, city, region, country):
     last_location = fetch_last_location(user_id)
     
     if last_location:
         distance = distance_meters(latitude, longitude, last_location.latitude, last_location.longitude)
-        if distance < CONFIG["COMBINE_THRESHOLD"]:
+        if distance < CONFIG["LOCATION_COMBINE_DISTANCE_METERS"]:
             with session_scope() as session:
                 last_location = session.merge(last_location)
                 last_location.street = street
                 last_location.street_number = street_number
                 last_location.speed = speed
                 last_location.recorded += 1
+                last_location.trip_id = resolve_location_trip_id(
+                    session,
+                    user_id,
+                    last_location,
+                    speed,
+                )
                 session.commit()
                 return last_location
     
@@ -84,11 +113,18 @@ def add_location(user_id, latitude, longitude, speed, street, street_number, cit
             )
             
     with session_scope() as session:
+        trip_id = resolve_location_trip_id(
+            session,
+            user_id,
+            last_location,
+            speed,
+        )
         location = Locations(
             user_id=user_id,
             latitude=latitude,
             longitude=longitude,
             speed=speed,
+            trip_id=trip_id,
             street=street,
             street_number=street_number,
             city=city,

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, String, Float, Column, Boolean, Integer, DateTime, ForeignKey, func
+from sqlalchemy import create_engine, event, String, Float, Column, Boolean, Integer, DateTime, ForeignKey, func
 from sqlalchemy.orm import declarative_base, sessionmaker, scoped_session, relationship
 from sqlalchemy.ext.hybrid import hybrid_property
 from datetime import datetime, timezone
@@ -15,6 +15,13 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 ENGINE = create_engine(f'sqlite:///{os.path.join(CONFIG_DIR, "aurbit.db")}', echo=False, future=True)
+
+@event.listens_for(ENGINE, "connect")
+def configure_sqlite_connection(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=30000")
+    cursor.close()
 
 SessionLocal = scoped_session(sessionmaker(bind=ENGINE, autoflush=False, autocommit=False, future=True, expire_on_commit=False))
 
@@ -66,10 +73,17 @@ class RateLimit(Base):
     last_updated = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
     url = Column(String, nullable=False)
 
+class Trips(Base):
+    __tablename__ = "trips"
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    trip_id = Column(String, unique=True, nullable=False)
+
 class Locations(Base):
     __tablename__ = "locations"
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    trip_id = Column(String, ForeignKey("trips.trip_id", ondelete="SET NULL"), nullable=True, default=None)
     timestamp = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     last_timestamp = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
     recorded = Column(Integer, default=1)
